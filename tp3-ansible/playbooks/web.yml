@@ -39,6 +39,9 @@
         src: ../templates/nginx.conf.j2
         dest: /etc/nginx/conf.d/fsaccloud.conf
         mode: '0644'
+        # Sauvegarde de la configuration existante avant remplacement :
+        # le fichier déjà présent est conservé sous fsaccloud.conf.<horodatage>.
+        backup: true
       notify: Recharger Nginx
 
   handlers:

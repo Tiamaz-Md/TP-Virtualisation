@@ -221,13 +221,16 @@ est mise à jour ; `systemctl is-active nginx` → `active`, `is-enabled` → `e
 
 `templates/index.html.j2`, `templates/nginx.conf.j2`, `inventory/group_vars/webservers.yml`.
 Travail en autonomie : racine du site, page générée, serveur virtuel
-`/etc/nginx/conf.d/fsaccloud.conf` après sauvegarde de la configuration d'origine,
-rechargement après `nginx -t`.
+`/etc/nginx/conf.d/fsaccloud.conf` (`backup: true` : un fichier déjà présent et différent est
+conservé sous `fsaccloud.conf.<horodatage>` avant remplacement) ; le rechargement est demandé
+par la tâche et exécuté par les handlers après `nginx -t` (exercice 9).
 
 Résultat : `curl -H "Host: fsaccloud.local" http://192.168.122.101:8080` renvoie la page du
 projet avec les valeurs de `web01` (« Serveur : web01 », « Distribution : Ubuntu 24.04 »,
 adresse IP) ; la configuration générée contient `listen 8080; server_name fsaccloud.local;`.
-Deuxième exécution : `changed=0`, aucun rechargement.
+Deuxième exécution : `changed=0`, aucun rechargement. Une configuration modifiée à la main
+sur le serveur est remplacée, et sa copie conservée
+(`fsaccloud.conf.5292.2026-12-05@16:26:23~`).
 
 > **Pourquoi template plutôt que copy ?**
 > `copy` transfère un fichier tel quel ; `template` évalue les expressions `{{ }}` avec les
