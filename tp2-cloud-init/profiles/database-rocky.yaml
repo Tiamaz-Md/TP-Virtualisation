@@ -1,0 +1,8 @@
+# profiles/database-rocky.yaml — profil de service : base de données (Rocky Linux 9)
+# Profil distinct de profiles/database.yaml : les noms de paquets dépendent de la
+# distribution (dnf sous Rocky, apt sous Ubuntu).
+# Ici cloud-init ne prépare que le compte d'accès : l'installation et la configuration
+# de PostgreSQL sont confiées au rôle Ansible roles/postgresql du TP3.
+packages: []
+role: database
+port: 5432

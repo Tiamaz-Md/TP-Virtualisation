@@ -23,3 +23,15 @@ vms:
     os: ubuntu24.04
     cpu: 2
     ram: 2048
+  # Invité Rocky Linux 9 (image cloud générique) : db01 du TP3, parc mixte Ubuntu / Rocky.
+  # Les variables image, sudo_group et package_update sont propres à cette distribution.
+  - name: vm-db-rocky
+    hostname: db01
+    username: etudiant
+    profile: database-rocky
+    os: rocky9
+    cpu: 2
+    ram: 2048
+    image: rocky-base.qcow2      # sinon image par défaut (base-cloud.qcow2)
+    sudo_group: wheel            # Rocky : administrateurs = wheel (Ubuntu : sudo)
+    package_update: false        # image cloud récente : pas de mise à jour au premier démarrage

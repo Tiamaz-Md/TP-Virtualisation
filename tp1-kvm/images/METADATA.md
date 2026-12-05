@@ -11,6 +11,12 @@ l'espace requis par le TP2 ; ceux-ci sont la **reproduction du 2026-11-11** obte
 | `ubuntu-vm01.qcow2` | 15 Gio / 2,12 Go (compressé) | VM source (hostname `srv-source`), installée depuis l'ISO vérifiée |
 | `ubuntu-vm02.qcow2` | 15 Gio / 2,12 Go (compressé) | **Clone complet** (disque indépendant, sans backing file) |
 
+Deux fichiers de 2 277 791 232 octets, de même SHA-256 :
+`901db996986bfa06f277579971d9b420ab49b3ef080bc4930ba2bb8671307dc9`.
+C'est attendu : le clone complet recopie le disque source octet par octet, et l'export
+compressé des deux disques arrêtés donne deux fichiers identiques (contrôle du 2026-12-05,
+calculé sur les copies locales ; mêmes sommes que les exports de l'hôte KVM).
+
 Identités libvirt de la reproduction : UUID `cc7b510c…` / `1c5f9b79…`, MAC `52:54:00:45:ac:29` / `52:54:00:66:34:4c`.
 Les VM d'origine (exécution du 2026-11-10 documentée dans `preuves/`) ont été supprimées de l'hôte ;
 copies exportées via `qemu-img convert -c` le 2026-11-11.

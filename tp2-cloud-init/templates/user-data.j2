@@ -5,13 +5,13 @@ users:
  - default
  - name: {{ username }}
    shell: /bin/bash
-   groups: [sudo]
+   groups: [{{ sudo_group | default('sudo') }}]
    sudo: "ALL=(ALL) NOPASSWD:ALL"
    lock_passwd: true
    ssh_authorized_keys:
    - {{ ssh_public_key }}
 ssh_pwauth: false
-package_update: true
+{% if package_update | default(true) %}package_update: true{% endif %}
 packages:
 {% for pkg in packages %}
  - {{ pkg }}
