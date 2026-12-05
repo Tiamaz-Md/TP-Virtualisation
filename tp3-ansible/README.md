@@ -363,6 +363,19 @@ et clés SSH contrôlées à nouveau) :
 Restrictions d'accès : PostgreSQL n'écoute que sur `127.0.0.1` ; les ports 9000 et 9001 de
 MinIO ne répondent qu'au réseau du laboratoire ; le port 80 ne sert plus rien.
 
+> **Comment intégrer site.yml à GitLab CI/CD puis à Terraform ?**
+> En CI/CD, le dépôt devient la source de vérité : un *job* du pipeline lance
+> `ansible-playbook site.yml --syntax-check`, puis `--check --diff` (simulation) sur une
+> branche, et l'exécution réelle après fusion sur la branche principale. Le mot de passe Vault
+> arrive par une variable protégée du CI et la clé SSH du contrôleur par un secret : rien dans
+> le dépôt ni dans `.gitlab-ci.yml`. Les handlers ne rechargeant les services que lorsqu'une
+> tâche a changé, chaque livraison se fait sans coupure. Avec Terraform ou OpenTofu, chacun
+> garde son rôle : l'IaC crée et détruit les ressources (VM, disques, réseaux), Ansible
+> configure ce qui se trouve dedans. L'enchaînement se fait par un `provisioner "local-exec"`
+> après la création, ou — plus sûr — par un job distinct qui lit les sorties de Terraform
+> (`outputs.tf` : adresses IP) et les remet à l'inventaire d'Ansible. Ansible ne crée pas de
+> VM, Terraform n'installe pas de paquet : les deux états restent cohérents.
+
 ## Écarts par rapport au sujet, et pourquoi
 
 | Sujet | Réalisation | Motif |
@@ -406,6 +419,18 @@ MinIO ne répondent qu'au réseau du laboratoire ; le port 80 ne sert plus rien.
   MAC. Redémarrer le réseau, VM éteintes, avant de réserver les adresses de VM recréées.
 - **Image cloud Rocky sous `virt-install --graphics none`** : sans périphérique d'affichage,
   l'invité ne démarre pas ; `--video virtio` est nécessaire.
+
+## Diagnostic rapide
+
+| Symptôme | Cause probable | À vérifier |
+|---|---|---|
+| `UNREACHABLE!` | VM éteinte, adresse changée, ou clé SSH inconnue du contrôleur | `virsh list --all`, `virsh net-dhcp-leases default`, puis `scripts/02-reserve-ip.sh` et `scripts/04-trust-ssh-keys.sh` |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED` | VM recréée : nouvelles clés d'hôte | `scripts/04-trust-ssh-keys.sh` |
+| `Permission denied` | compte incorrect, ou élévation impossible | `ansible all -m command -a id`, `sudo -n true` sur la VM ; `-b` pour les tâches privilégiées |
+| `Cannot resolve '…' to an action or module` | collection absente | `ansible-galaxy collection list`, puis `ansible-galaxy collection install -r requirements.yml` |
+| `... is undefined` | nom erroné, variable dans le mauvais dossier (`group_vars/<groupe>.yml` ignoré si `group_vars/<groupe>/` existe), ou variable de `defaults/` utilisée hors de son rôle | `ansible-inventory --list`, `ansible <hôte> -m debug -a var=<nom>` |
+| `Attempting to decrypt but no vault secrets found` | coffre chiffré lu sans mot de passe | `--ask-vault-pass` ou `--vault-password-file <fichier>` |
+| Service en échec après une tâche | configuration refusée par le service | `systemctl status <service>` et `journalctl -u <service> -e` sur la cible (`nginx -t` pour Nginx) |
 
 ## Sécurité
 
