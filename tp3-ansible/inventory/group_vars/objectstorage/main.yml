@@ -1,0 +1,29 @@
+---
+# inventory/group_vars/objectstorage/main.yml — MinIO (stockage objet S3) : variables non secrètes.
+# Les secrets (vault_minio_root_password, vault_minio_app_password) sont dans vault.yml,
+# à côté, chiffrés par Ansible Vault (un seul dossier de variables par groupe).
+minio_data_dir: /srv/minio/data
+minio_api_port: 9000
+minio_console_port: 9001
+minio_root_user: fsacadmin
+minio_app_user: fsacapp
+# Le compte applicatif n'a de droits que sur un seul bucket (politique fsacapp-raw).
+minio_app_bucket: raw
+minio_app_policy: fsacapp-raw
+minio_buckets: [raw, processed, warehouse]
+# Réseaux autorisés à joindre l'API S3 et la console (pare-feu ufw de la cible).
+# Ici le réseau NAT du laboratoire ; à adapter aux VM réelles.
+minio_allowed_sources: [192.168.122.0/24]
+
+# Binaires placés dans roles/minio/files/ (jamais versionnés). Le rôle vérifie ces sommes
+# SHA-256 sur le contrôleur avant toute installation.
+# Origine : sources officielles aux tags ci-dessous, construites par scripts/03-build-minio.sh
+# (dl.min.io ne distribue plus de binaires ; pour des binaires fournis par l'enseignant,
+# remplacer les fichiers et mettre à jour version et sha256).
+minio_binaries:
+  minio:
+    version: RELEASE.2025-10-15T17-29-55Z
+    sha256: b98c967780abdfe832e0fef5ea3931230847932c2bf2a6cb26d62f677f5a7ec6
+  mc:
+    version: RELEASE.2025-08-13T08-35-41Z
+    sha256: 7f0adc9c6e893e99cd02d248e91acd956c7a85c11045ae365445e6a6fd6c2082

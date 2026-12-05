@@ -1,0 +1,9 @@
+---
+# defaults/main.yml — valeurs par défaut du rôle nginx. L'inventaire les remplace :
+#   inventory/group_vars/webservers.yml (web_port, document_root)
+#   inventory/host_vars/web01.yml (server_name)
+nginx_conf_template: nginx.conf.j2
+nginx_conf_path: /etc/nginx/conf.d/fsaccloud.conf
+web_port: 80
+document_root: /var/www/html
+server_name: localhost

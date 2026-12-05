@@ -1,0 +1,46 @@
+---
+# playbooks/database.yml — Exercice 11 : déployer PostgreSQL, puis le compte applicatif.
+# Version « avant rôle » ; les mêmes tâches sont reprises dans roles/postgresql.
+# Le mot de passe du compte applicatif est chiffré dans Ansible Vault et jamais affiché
+# (no_log) : lancer avec --ask-vault-pass.
+- name: Déployer PostgreSQL
+  hosts: dbservers
+  become: true
+
+  vars:
+    # Noms de paquet propres à chaque distribution
+    postgresql_packages: "{{ ['postgresql-server', 'python3-psycopg2'] if ansible_facts['os_family'] == 'RedHat' else ['postgresql', 'python3-psycopg2'] }}"
+
+  tasks:
+    - name: Installer les paquets requis
+      ansible.builtin.package:
+        name: "{{ postgresql_packages }}"
+        state: present
+
+    - name: Initialiser le cluster PostgreSQL (sous Rocky, le paquet ne le crée pas)
+      ansible.builtin.command: postgresql-setup --initdb
+      args:
+        creates: /var/lib/pgsql/data/PG_VERSION
+      when: ansible_facts['os_family'] == 'RedHat'
+
+    - name: Activer et démarrer PostgreSQL
+      ansible.builtin.service:
+        name: postgresql
+        state: started
+        enabled: true
+
+    - name: Créer la base fsaccloud
+      community.postgresql.postgresql_db:
+        name: fsaccloud
+      become_user: postgres
+
+    - name: Créer le compte applicatif
+      community.postgresql.postgresql_user:
+        name: fsacapp
+        password: "{{ vault_db_password }}"
+      # Mot de passe stocké sous forme SCRAM (réglage de session, le serveur n'est pas modifié)
+      environment:
+        PGOPTIONS: "-c password_encryption=scram-sha-256"
+      become_user: postgres
+      # no_log est un mot-clé de tâche : au même niveau que name, pas un paramètre du module.
+      no_log: true

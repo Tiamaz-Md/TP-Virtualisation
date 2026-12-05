@@ -1,0 +1,6 @@
+---
+# defaults/main.yml — valeurs par défaut du rôle postgresql. L'inventaire le remplace
+# (inventory/group_vars/dbservers/main.yml) ; le mot de passe vient de Vault.
+postgresql_service: postgresql
+postgresql_db: fsaccloud
+postgresql_app_user: fsacapp

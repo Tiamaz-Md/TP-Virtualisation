@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: postgresql
+  author: Mouad Tiamaz
+  description: PostgreSQL, base du projet et compte applicatif aux droits minimaux (TP3 Ansible)
+  company: Master BD2C — FSAC
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+    - name: EL
+      versions: ["9"]
+dependencies: []

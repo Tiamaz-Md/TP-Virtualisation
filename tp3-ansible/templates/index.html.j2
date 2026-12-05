@@ -1,0 +1,14 @@
+<!-- {{ ansible_managed }} : page générée par Ansible (templates/index.html.j2), ne pas modifier sur le serveur -->
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ project_name }}</title>
+</head>
+<body>
+    <h1>Bienvenue sur {{ project_name }}</h1>
+    <p>Serveur : {{ inventory_hostname }}</p>
+    <p>Distribution : {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}</p>
+    <p>Adresse IP : {{ ansible_facts['default_ipv4']['address'] | default('inconnue') }}</p>
+</body>
+</html>

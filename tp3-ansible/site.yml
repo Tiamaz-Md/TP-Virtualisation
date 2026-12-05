@@ -1,0 +1,28 @@
+---
+# site.yml — Exercice 13 : point d'entrée unique. Il assemble les quatre rôles.
+#   ansible-playbook site.yml --syntax-check --ask-vault-pass
+#   ansible-playbook site.yml --ask-vault-pass
+# Les secrets (Vault) sont nécessaires pour les rôles postgresql et minio.
+- name: Configuration commune
+  hosts: all
+  become: true
+  roles:
+    - common
+
+- name: Serveurs web
+  hosts: webservers
+  become: true
+  roles:
+    - nginx
+
+- name: Base de données
+  hosts: dbservers
+  become: true
+  roles:
+    - postgresql
+
+- name: Stockage objet
+  hosts: objectstorage
+  become: true
+  roles:
+    - minio

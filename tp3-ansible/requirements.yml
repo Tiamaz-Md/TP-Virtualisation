@@ -1,0 +1,7 @@
+---
+# requirements.yml — collections Ansible Galaxy utilisées par le projet.
+# Installation : ansible-galaxy collection install -r requirements.yml
+# Versions figées sur celles testées lors du TP (reproductibilité).
+collections:
+  - name: community.postgresql
+    version: "==5.1.4"

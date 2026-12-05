@@ -1,0 +1,11 @@
+---
+# handlers/main.yml — handlers du rôle minio.
+# daemon-reload précède le redémarrage : les handlers s'exécutent dans l'ordre du fichier.
+- name: Redemarrer systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Redemarrer MinIO
+  ansible.builtin.systemd_service:
+    name: minio
+    state: restarted

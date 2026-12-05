@@ -1,0 +1,12 @@
+# {{ ansible_managed }} : serveur virtuel du projet (templates/nginx.conf.j2), généré par Ansible
+server {
+    listen {{ web_port }};
+    server_name {{ server_name }};
+
+    root {{ document_root }};
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}

@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: nginx
+  author: Mouad Tiamaz
+  description: Nginx, site statique et serveur virtuel générés par templates (TP3 Ansible)
+  company: Master BD2C — FSAC
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+    - name: EL
+      versions: ["9"]
+dependencies: []

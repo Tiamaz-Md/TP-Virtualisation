@@ -1,0 +1,10 @@
+---
+# handlers/main.yml — handlers du rôle postgresql.
+# pg_reload_conf() relit pg_hba.conf sans couper les connexions en cours ; la requête est
+# portable (le même rôle sert Ubuntu et Rocky Linux).
+- name: Recharger PostgreSQL
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query: "SELECT pg_reload_conf()"
+  become: true
+  become_user: postgres

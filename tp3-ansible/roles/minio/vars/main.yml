@@ -1,0 +1,6 @@
+---
+# vars/main.yml — variables internes du rôle minio.
+# Connexion administrateur des commandes mc, passée par variable d'environnement :
+# le secret Vault n'apparaît ni dans la ligne de commande ni dans les journaux.
+minio_root_env:
+  MC_HOST_local: "http://{{ minio_root_user }}:{{ vault_minio_root_password }}@127.0.0.1:{{ minio_api_port }}"

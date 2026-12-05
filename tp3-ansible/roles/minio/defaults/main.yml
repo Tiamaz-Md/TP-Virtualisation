@@ -1,0 +1,17 @@
+---
+# defaults/main.yml — valeurs par défaut du rôle minio. L'inventaire le remplace
+# (inventory/group_vars/objectstorage/main.yml) ; les secrets viennent de Vault.
+minio_data_dir: /srv/minio/data
+minio_api_port: 9000
+minio_console_port: 9001
+minio_root_user: fsacadmin
+minio_app_user: fsacapp
+minio_app_policy: fsacapp-raw
+minio_app_bucket: raw
+minio_policy_dir: /etc/minio/policies
+minio_buckets: [raw, processed, warehouse]
+# Pare-feu : ufw est activé (SSH reste autorisé) et les ports de l'API et de la console
+# ne s'ouvrent que vers les réseaux de minio_allowed_sources (à définir dans l'inventaire).
+# minio_firewall_manage: false confie le filtrage à un pare-feu tiers.
+minio_firewall_manage: true
+minio_allowed_sources: []

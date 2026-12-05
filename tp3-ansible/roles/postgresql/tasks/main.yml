@@ -1,0 +1,115 @@
+---
+# tasks/main.yml — rôle postgresql : installation, base, compte applicatif et droits minimaux.
+# Du point « Créer la base » jusqu'à la fin, les modules PostgreSQL s'exécutent sous
+# l'identité du compte système `postgres` (authentification « peer » sur le socket local).
+- name: Charger les variables propres à la distribution
+  ansible.builtin.include_vars: "{{ ansible_facts['os_family'] }}.yml"
+
+- name: Installer les paquets requis
+  ansible.builtin.package:
+    name: "{{ postgresql_packages }}"
+    state: present
+
+- name: Initialiser PostgreSQL (la famille RedHat ne crée pas le cluster à l'installation)
+  ansible.builtin.command: postgresql-setup --initdb
+  args:
+    creates: /var/lib/pgsql/data/PG_VERSION
+  when: ansible_facts['os_family'] == "RedHat"
+
+- name: Activer et démarrer PostgreSQL
+  ansible.builtin.service:
+    name: "{{ postgresql_service }}"
+    state: started
+    enabled: true
+
+- name: Créer la base de données du projet
+  community.postgresql.postgresql_db:
+    name: "{{ postgresql_db }}"
+  become: true
+  become_user: postgres
+
+- name: Créer le compte applicatif (secret Vault, jamais affiché)
+  community.postgresql.postgresql_user:
+    name: "{{ postgresql_app_user }}"
+    password: "{{ vault_db_password }}"
+  # Mot de passe stocké sous forme SCRAM quel que soit le réglage du serveur (md5 par
+  # défaut sur PostgreSQL 13) : réglage limité à la session, le serveur n'est pas modifié.
+  environment:
+    PGOPTIONS: "-c password_encryption=scram-sha-256"
+  become: true
+  become_user: postgres
+  no_log: true
+
+# Droits nécessaires uniquement : le compte applicatif accède à la seule base du projet,
+# où il peut utiliser et créer des objets. Il n'est ni superutilisateur, ni autorisé à créer
+# des bases ou des rôles. PUBLIC (tout compte) perd ses droits par défaut sur ces objets.
+- name: Retirer à PUBLIC les droits par défaut sur la base du projet
+  community.postgresql.postgresql_privs:
+    login_db: "{{ postgresql_db }}"
+    type: database
+    roles: PUBLIC
+    privs: ALL
+    state: absent
+  become: true
+  become_user: postgres
+
+- name: Autoriser le compte applicatif à se connecter à la base du projet
+  community.postgresql.postgresql_privs:
+    login_db: "{{ postgresql_db }}"
+    type: database
+    roles: "{{ postgresql_app_user }}"
+    privs: CONNECT,TEMPORARY
+  become: true
+  become_user: postgres
+
+- name: Retirer à PUBLIC les droits par défaut sur le schéma public
+  community.postgresql.postgresql_privs:
+    login_db: "{{ postgresql_db }}"
+    type: schema
+    objs: public
+    roles: PUBLIC
+    privs: ALL
+    state: absent
+  become: true
+  become_user: postgres
+
+- name: Autoriser le compte applicatif à utiliser et créer des objets dans le schéma public
+  community.postgresql.postgresql_privs:
+    login_db: "{{ postgresql_db }}"
+    type: schema
+    objs: public
+    roles: "{{ postgresql_app_user }}"
+    privs: USAGE,CREATE
+  become: true
+  become_user: postgres
+
+- name: Fermer la base de maintenance aux comptes non administrateurs
+  community.postgresql.postgresql_privs:
+    login_db: postgres
+    type: database
+    roles: PUBLIC
+    privs: CONNECT,TEMPORARY
+    state: absent
+  become: true
+  become_user: postgres
+
+- name: Repérer le fichier pg_hba.conf du serveur
+  community.postgresql.postgresql_query:
+    login_db: postgres
+    query: "SHOW hba_file"
+  become: true
+  become_user: postgres
+  register: postgresql_hba
+
+- name: Autoriser le compte applicatif via le socket TCP local (mot de passe SCRAM)
+  community.postgresql.postgresql_pg_hba:
+    dest: "{{ postgresql_hba.query_result[0].hba_file }}"
+    contype: host
+    databases: "{{ postgresql_db }}"
+    users: "{{ postgresql_app_user }}"
+    source: 127.0.0.1/32
+    method: scram-sha-256
+    create: true
+  become: true
+  become_user: postgres
+  notify: Recharger PostgreSQL

@@ -1,0 +1,47 @@
+---
+# tasks/main.yml — rôle nginx : installation, site statique, serveur virtuel.
+# Les templates sont désignés par leur nom simple : le module template cherche
+# d'abord dans le dossier templates/ du rôle.
+- name: Installer Nginx
+  ansible.builtin.package:
+    name: nginx
+    state: present
+
+- name: Créer la racine du site
+  ansible.builtin.file:
+    path: "{{ document_root }}"
+    state: directory
+    mode: '0755'
+
+- name: Générer la page Web
+  ansible.builtin.template:
+    src: index.html.j2
+    dest: "{{ document_root }}/index.html"
+    mode: '0644'
+
+- name: Déployer la configuration Nginx
+  ansible.builtin.template:
+    src: "{{ nginx_conf_template }}"
+    dest: "{{ nginx_conf_path }}"
+    mode: '0644'
+  notify: Recharger Nginx
+
+# Le site d'installation (« Welcome to nginx », port 80) n'a pas lieu d'être servi :
+# seul le serveur virtuel du projet répond (lien sites-enabled/default sous Debian).
+- name: Désactiver le site installé par défaut
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  when: ansible_facts['os_family'] == 'Debian'
+  notify: Recharger Nginx
+
+- name: Activer et démarrer le service Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true
+
+# Les handlers sont normalement exécutés en fin de play ; on les applique ici pour que
+# la configuration soit validée et rechargée avant la fin du rôle.
+- name: Appliquer les handlers en attente
+  ansible.builtin.meta: flush_handlers

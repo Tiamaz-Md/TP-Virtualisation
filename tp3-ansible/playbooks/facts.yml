@@ -1,0 +1,17 @@
+---
+# playbooks/facts.yml — Exercice 5 : variables et faits.
+# Les variables sont fournies (inventaire, group_vars, host_vars) ; les faits
+# (ansible_facts) sont collectés automatiquement sur chaque machine au début du play.
+- name: Afficher le projet et la distribution
+  hosts: all
+  become: false
+
+  tasks:
+    - name: Projet, hôte et distribution
+      ansible.builtin.debug:
+        msg: "{{ project_name }} : {{ inventory_hostname }} : {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+
+    - name: Variable propre à l'hôte (host_vars), quand elle existe
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} : server_name = {{ server_name }}"
+      when: server_name is defined

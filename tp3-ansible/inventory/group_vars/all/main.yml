@@ -1,0 +1,9 @@
+---
+# inventory/group_vars/all/main.yml — variables communes à toutes les machines.
+# Priorité croissante : group_vars/all < group_vars/<groupe> < host_vars/<hôte> < play vars.
+project_name: FSACCloud
+project_directory: /opt/fsaccloud
+common_packages:
+  - git
+  - curl
+  - vim

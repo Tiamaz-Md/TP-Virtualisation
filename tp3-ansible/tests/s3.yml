@@ -1,0 +1,117 @@
+---
+# tests/s3.yml — tests du stockage objet, exécutés sur s01 (où se trouve mc).
+# 1) avec le compte administrateur : buckets attendus, tous restés privés, ports ouverts
+#    uniquement vers les réseaux autorisés ;
+# 2) avec le compte applicatif : droits limités au bucket raw, refus ailleurs.
+# Les identifiants viennent de Vault et sont passés par variable d'environnement :
+# ils n'apparaissent ni dans les lignes de commande ni dans les journaux.
+# Lancement : ansible-playbook tests/s3.yml --ask-vault-pass   (après site.yml)
+- name: Vérifier les buckets avec le compte administrateur
+  hosts: objectstorage
+  become: true
+
+  vars:
+    admin_env: &admin_env
+      MC_HOST_local: "http://{{ minio_root_user }}:{{ vault_minio_root_password }}@127.0.0.1:{{ minio_api_port }}"
+
+  tasks:
+    - name: Lister les buckets
+      ansible.builtin.command: mc --json ls local/
+      environment: *admin_env
+      register: bucket_list
+      changed_when: false
+
+    - name: Contrôler que chaque bucket attendu existe
+      ansible.builtin.assert:
+        that:
+          - "item ~ '/' in (bucket_list.stdout_lines | map('from_json') | map(attribute='key') | list)"
+        success_msg: "bucket {{ item }} présent"
+      loop: "{{ minio_buckets }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Lire la politique d'accès anonyme de chaque bucket
+      ansible.builtin.command: "mc anonymous get local/{{ item }}"
+      environment: *admin_env
+      loop: "{{ minio_buckets }}"
+      register: anonymous_access
+      changed_when: false
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Contrôler que chaque bucket reste privé
+      ansible.builtin.assert:
+        that:
+          - "'`private`' in item.stdout"
+        success_msg: "{{ item.item }} : accès anonyme {{ item.stdout | regex_replace('.*is `([^`]*)`.*', '\\1') }}"
+      loop: "{{ anonymous_access.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    # Chaque ligne « 9000/tcp ALLOW IN 192.168.122.0/24 » : le dernier champ est la source.
+    - name: Lire les règles du pare-feu
+      ansible.builtin.command: ufw status
+      register: firewall_status
+      changed_when: false
+
+    - name: Contrôler que les ports MinIO ne sont ouverts que vers les réseaux autorisés
+      ansible.builtin.assert:
+        that:
+          - "'Status: active' in firewall_status.stdout"
+          - "port_sources | difference(minio_allowed_sources) | length == 0"
+          - "minio_allowed_sources | difference(port_sources) | length == 0"
+        success_msg: "port {{ port }} : ouvert uniquement vers {{ minio_allowed_sources | join(', ') }}"
+      loop: "{{ [minio_api_port, minio_console_port] }}"
+      loop_control:
+        loop_var: port
+      vars:
+        port_sources: "{{ firewall_status.stdout_lines | select('match', '^' ~ port ~ '/tcp ') | map('split') | map('last') | list }}"
+
+- name: Tester MinIO avec le compte applicatif
+  hosts: objectstorage
+  become: false
+
+  vars:
+    app_env:
+      MC_HOST_app: "http://{{ minio_app_user }}:{{ vault_minio_app_password }}@127.0.0.1:{{ minio_api_port }}"
+    test_object: "tp3-test.txt"
+    other_bucket: "{{ minio_buckets | reject('equalto', minio_app_bucket) | first }}"
+
+  tasks:
+    # stdin est un paramètre du module shell (pas de command) : c'est lui qui alimente mc pipe.
+    - name: Déposer un objet dans le bucket raw (écriture autorisée)
+      ansible.builtin.shell:
+        cmd: "mc pipe app/{{ minio_app_bucket }}/{{ test_object }}"
+        stdin: "objet de test TP3"
+      environment: "{{ app_env }}"
+      changed_when: true
+
+    - name: Relire l'objet (lecture autorisée)
+      ansible.builtin.command: "mc cat app/{{ minio_app_bucket }}/{{ test_object }}"
+      environment: "{{ app_env }}"
+      register: object_read
+      changed_when: false
+
+    - name: Vérifier le contenu relu
+      ansible.builtin.assert:
+        that: "object_read.stdout == 'objet de test TP3'"
+        success_msg: "{{ minio_app_user }} : écriture et lecture réussies dans le bucket {{ minio_app_bucket }}"
+
+    - name: Supprimer l'objet de test (suppression autorisée)
+      ansible.builtin.command: "mc rm app/{{ minio_app_bucket }}/{{ test_object }}"
+      environment: "{{ app_env }}"
+      changed_when: true
+
+    - name: Tenter de lister un autre bucket (doit être refusé)
+      ansible.builtin.command: "mc ls app/{{ other_bucket }}/"
+      environment: "{{ app_env }}"
+      register: forbidden
+      changed_when: false
+      failed_when: false
+
+    - name: Vérifier que l'accès aux autres buckets est refusé
+      ansible.builtin.assert:
+        that:
+          - forbidden.rc != 0
+          - "'Access Denied' in forbidden.stderr"
+        success_msg: "{{ minio_app_user }} : accès refusé au bucket {{ other_bucket }}"

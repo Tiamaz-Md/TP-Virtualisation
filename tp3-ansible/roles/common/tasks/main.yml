@@ -1,0 +1,25 @@
+---
+# tasks/main.yml — rôle common : configuration commune à tous les serveurs.
+# Mêmes tâches que playbooks/common.yml, sans valeur figée : tout passe par des variables.
+- name: Installer les outils de base
+  ansible.builtin.package:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Créer le répertoire du projet
+  ansible.builtin.file:
+    path: "{{ project_directory }}"
+    state: directory
+    mode: '0755'
+
+- name: Créer les utilisateurs du projet
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    state: present
+  loop: "{{ common_users }}"
+
+- name: Écrire le fichier d'information du projet
+  ansible.builtin.copy:
+    content: "{{ project_name }}\n"
+    dest: "{{ project_directory }}/info.txt"
+    mode: '0644'

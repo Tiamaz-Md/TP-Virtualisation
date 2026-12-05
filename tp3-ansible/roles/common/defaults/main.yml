@@ -1,0 +1,6 @@
+---
+# defaults/main.yml — valeurs par défaut du rôle common. Ce sont les variables les plus
+# faibles : l'inventaire (group_vars/all/main.yml) les remplace.
+common_packages: [git, curl, vim]
+common_users:
+  - name: etudiant

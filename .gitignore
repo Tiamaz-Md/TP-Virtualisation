@@ -9,6 +9,14 @@ tp1-kvm/preuves/
 tp1-kvm/RAPPORT.md
 tp2-cloud-init/preuves/
 tp2-cloud-init/RAPPORT.md
+tp3-ansible/preuves/
+tp3-ansible/RAPPORT.md
+# TP3 : binaires MinIO et mot de passe Vault jamais versionnés
+tp3-ansible/roles/minio/files/minio
+tp3-ansible/roles/minio/files/mc
+tp3-ansible/.vault-pass
+.vault-pass
+vault-pass
 # Artefacts locaux
 tp2-cloud-init/.venv/
 TP1/

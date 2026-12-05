@@ -1,0 +1,4 @@
+---
+# vars/RedHat.yml — RHEL / Rocky Linux : noms de paquets (dnf).
+# Le paquet ne crée pas le cluster : il faut postgresql-setup --initdb (tâche du rôle).
+postgresql_packages: [postgresql-server, python3-psycopg2]

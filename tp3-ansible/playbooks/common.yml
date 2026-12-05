@@ -1,0 +1,48 @@
+---
+# playbooks/common.yml — Exercice 4 : premier playbook.
+# Un playbook contient une liste de plays ; un play = machines ciblées + tâches
+# (+ variables, handlers). become: true élève les privilèges (sudo) pour tout le play.
+# Les variables viennent de l'inventaire (group_vars/all/main.yml).
+- name: Configuration commune des serveurs
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Installer les outils de base
+      ansible.builtin.package:
+        name: "{{ common_packages }}"
+        state: present
+
+    - name: Créer le répertoire du projet
+      ansible.builtin.file:
+        path: "{{ project_directory }}"
+        state: directory
+        mode: '0755'
+
+    - name: Créer un utilisateur
+      ansible.builtin.user:
+        name: etudiant
+        state: present
+
+# Groupe logique de l'inventaire (exercice 2) : la pile applicative
+- name: Groupe et fichier d'information de la pile applicative
+  hosts: appstack
+  become: true
+
+  tasks:
+    - name: Créer le groupe bd2c
+      ansible.builtin.group:
+        name: bd2c
+        state: present
+
+    - name: Ajouter etudiant au groupe bd2c sans retirer ses autres groupes
+      ansible.builtin.user:
+        name: etudiant
+        groups: bd2c
+        append: true
+
+    - name: Écrire le fichier d'information du projet
+      ansible.builtin.copy:
+        content: "{{ project_name }}\n"
+        dest: "{{ project_directory }}/info.txt"
+        mode: '0644'

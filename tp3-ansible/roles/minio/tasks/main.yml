@@ -1,0 +1,254 @@
+---
+# tasks/main.yml — rôle minio : service systemd natif mono-noeud, buckets et comptes.
+# API S3 sur minio_api_port, console sur minio_console_port. HTTP réservé au laboratoire.
+# Les commandes mc utilisent le compte administrateur par variable d'environnement :
+# aucun identifiant n'apparaît dans une ligne de commande ni dans les journaux.
+- name: Exiger la liste des binaires et de leurs sommes de contrôle
+  ansible.builtin.assert:
+    that:
+      - minio_binaries is defined
+      - "'minio' in minio_binaries and 'mc' in minio_binaries"
+    fail_msg: "Définir minio_binaries (version et sha256 de minio et mc) dans l'inventaire"
+
+- name: Vérifier la somme de contrôle des binaires (sur le contrôleur)
+  ansible.builtin.stat:
+    path: "{{ role_path }}/files/{{ item.key }}"
+    checksum_algorithm: sha256
+  loop: "{{ minio_binaries | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  run_once: true
+  delegate_to: localhost
+  become: false
+  register: minio_checksums
+
+- name: Refuser tout binaire absent ou dont la somme ne correspond pas
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists | default(false) | bool
+      - item.stat.checksum | default('') == item.item.value.sha256
+    fail_msg: "{{ item.item.key }} absent ou de somme SHA-256 inattendue : installation refusée"
+    success_msg: "{{ item.item.key }} {{ item.item.value.version }} : SHA-256 vérifié"
+  loop: "{{ minio_checksums.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+  run_once: true
+  delegate_to: localhost
+  become: false
+
+- name: Créer le compte de service minio
+  ansible.builtin.user:
+    name: minio
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ minio_data_dir }}"
+    create_home: false
+
+- name: Créer le répertoire de données (jamais supprimé par une réexécution)
+  ansible.builtin.file:
+    path: "{{ minio_data_dir }}"
+    state: directory
+    owner: minio
+    group: minio
+    mode: '0750'
+
+- name: Installer les binaires
+  ansible.builtin.copy:
+    src: "{{ item.key }}"
+    dest: "/usr/local/bin/{{ item.key }}"
+    mode: '0755'
+  loop: "{{ minio_binaries | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  notify: Redemarrer MinIO
+
+# Contrôle d'intégrité après transfert (le module copy ne contrôle que son empreinte sha1).
+- name: Calculer la somme de contrôle des binaires sur la cible
+  ansible.builtin.stat:
+    path: "/usr/local/bin/{{ item.key }}"
+    checksum_algorithm: sha256
+  loop: "{{ minio_binaries | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: not ansible_check_mode
+  register: minio_transferred
+
+- name: Refuser un binaire mal transféré
+  ansible.builtin.assert:
+    that:
+      - item.stat.checksum | default('') == item.item.value.sha256
+    fail_msg: "{{ item.item.key }} : somme SHA-256 inattendue après transfert"
+    success_msg: "{{ item.item.key }} : SHA-256 vérifié après transfert"
+  loop: "{{ minio_transferred.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.key | default('') }}"
+  when: not ansible_check_mode
+
+- name: Générer la configuration du service (contient des secrets, no_log)
+  ansible.builtin.template:
+    src: minio.env.j2
+    dest: /etc/minio.env
+    owner: root
+    group: minio
+    mode: '0640'
+  no_log: true
+  notify: Redemarrer MinIO
+
+- name: Déployer l'unité systemd
+  ansible.builtin.template:
+    src: minio.service.j2
+    dest: /etc/systemd/system/minio.service
+    mode: '0644'
+  notify: Redemarrer systemd
+
+- name: Appliquer les handlers en attente (binaire, unité ou configuration modifiés)
+  ansible.builtin.meta: flush_handlers
+
+- name: Activer et démarrer MinIO
+  ansible.builtin.systemd_service:
+    name: minio
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Attendre que l'API réponde
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ minio_api_port }}/minio/health/live"
+    status_code: 200
+  register: minio_health
+  until: minio_health.status | default(0) == 200
+  retries: 15
+  delay: 2
+
+# Pare-feu : le service écoute sur toutes les interfaces (les commandes mc passent par
+# 127.0.0.1), l'accès distant est donc filtré par ufw. SSH est autorisé avant l'activation,
+# sinon la machine devient injoignable.
+- name: Refuser une cible hors Ubuntu/Debian ou sans réseau autorisé
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Debian'
+      - minio_allowed_sources | length > 0
+    fail_msg: >-
+      Le rôle active ufw : cible Ubuntu/Debian et au moins un réseau dans
+      minio_allowed_sources (sinon minio_firewall_manage: false)
+  when: minio_firewall_manage | bool
+
+- name: Installer le pare-feu ufw
+  ansible.builtin.package:
+    name: ufw
+    state: present
+  when: minio_firewall_manage | bool
+
+- name: Lire les règles ufw déjà déclarées
+  ansible.builtin.command: ufw show added
+  register: minio_ufw_added
+  changed_when: false
+  when: minio_firewall_manage | bool
+
+- name: Autoriser SSH avant d'activer le pare-feu
+  ansible.builtin.command: ufw allow OpenSSH
+  when:
+    - minio_firewall_manage | bool
+    - "'ufw allow OpenSSH' not in minio_ufw_added.stdout"
+
+- name: N'ouvrir l'API S3 et la console que vers les réseaux autorisés
+  ansible.builtin.command: >-
+    ufw allow from {{ item.0 }} to any port {{ item.1 }} proto tcp
+  loop: "{{ minio_allowed_sources | product([minio_api_port, minio_console_port]) | list }}"
+  loop_control:
+    label: "{{ item.0 }} -> port {{ item.1 }}"
+  when:
+    - minio_firewall_manage | bool
+    - "('ufw allow from ' ~ item.0 ~ ' to any port ' ~ item.1 ~ ' proto tcp') not in minio_ufw_added.stdout"
+
+- name: Lire l'état du pare-feu
+  ansible.builtin.command: ufw status
+  register: minio_ufw_state
+  changed_when: false
+  when: minio_firewall_manage | bool
+
+- name: Activer le pare-feu (dès maintenant et au démarrage)
+  ansible.builtin.command: ufw --force enable
+  when:
+    - minio_firewall_manage | bool
+    - "'Status: active' not in minio_ufw_state.stdout"
+
+- name: Relire l'état du pare-feu
+  ansible.builtin.command: ufw status
+  register: minio_ufw_state
+  changed_when: false
+  when: minio_firewall_manage | bool
+
+- name: Exiger un pare-feu actif
+  ansible.builtin.assert:
+    that: "'Status: active' in minio_ufw_state.stdout"
+    success_msg: "ufw actif : ports {{ minio_api_port }} et {{ minio_console_port }} ouverts uniquement vers {{ minio_allowed_sources | join(', ') }}"
+  when:
+    - minio_firewall_manage | bool
+    - not ansible_check_mode
+
+# Buckets : on ne crée que ceux qui manquent, jamais de suppression.
+- name: Vérifier les buckets existants
+  ansible.builtin.command: "mc --json stat local/{{ item }}"
+  environment: "{{ minio_root_env }}"
+  loop: "{{ minio_buckets }}"
+  register: minio_bucket_checks
+  changed_when: false
+  failed_when: false
+
+- name: Créer les buckets absents
+  ansible.builtin.command: "mc mb --ignore-existing local/{{ item.item }}"
+  environment: "{{ minio_root_env }}"
+  loop: "{{ minio_bucket_checks.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.rc != 0
+
+# Compte applicatif : droits limités au bucket raw par une politique S3.
+- name: Vérifier l'état du compte applicatif
+  ansible.builtin.command: "mc --json admin user info local {{ minio_app_user }}"
+  environment: "{{ minio_root_env }}"
+  register: minio_app_state
+  changed_when: false
+  failed_when: false
+
+- name: Créer le compte applicatif {{ minio_app_user }} (secret Vault, jamais affiché)
+  ansible.builtin.command: >-
+    mc admin user add local {{ minio_app_user }} {{ vault_minio_app_password }}
+  environment: "{{ minio_root_env }}"
+  no_log: true
+  when: minio_app_state.rc != 0
+
+- name: Créer le dossier des politiques
+  ansible.builtin.file:
+    path: "{{ minio_policy_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Déposer la politique du compte applicatif
+  ansible.builtin.template:
+    src: policy-app.json.j2
+    dest: "{{ minio_policy_dir }}/{{ minio_app_policy }}.json"
+    mode: '0644'
+  register: minio_policy_file
+
+- name: Charger la politique dans MinIO (création ou mise à jour)
+  ansible.builtin.command: >-
+    mc admin policy create local {{ minio_app_policy }}
+    {{ minio_policy_dir }}/{{ minio_app_policy }}.json
+  environment: "{{ minio_root_env }}"
+  when: minio_policy_file is changed
+
+- name: Vérifier la politique attachée au compte applicatif
+  ansible.builtin.command: "mc --json admin user info local {{ minio_app_user }}"
+  environment: "{{ minio_root_env }}"
+  register: minio_app_info
+  changed_when: false
+
+- name: Attacher la politique au compte applicatif
+  ansible.builtin.command: >-
+    mc admin policy attach local {{ minio_app_policy }} --user {{ minio_app_user }}
+  environment: "{{ minio_root_env }}"
+  when: minio_app_policy not in minio_app_info.stdout

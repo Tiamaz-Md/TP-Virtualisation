@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: minio
+  author: Mouad Tiamaz
+  description: MinIO en service systemd natif, buckets et compte applicatif S3 (TP3 Ansible)
+  company: Master BD2C — FSAC
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+    - name: EL
+      versions: ["9"]
+dependencies: []

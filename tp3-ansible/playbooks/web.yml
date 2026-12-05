@@ -1,0 +1,54 @@
+---
+# playbooks/web.yml — Exercices 7 à 9 : Nginx, templates Jinja2, handlers et idempotence.
+# Un handler ne s'exécute, en fin de play, que si la tâche qui le notifie a renvoyé
+# « changed » : rien n'est rechargé quand rien n'a bougé.
+# Un template content: {{ }} ne fait aucune substitution : les fichiers personnalisés
+# passent par le module template et des fichiers .j2.
+- name: Déployer le serveur Web
+  hosts: webservers
+  become: true
+
+  tasks:
+    - name: Installer Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Activer et démarrer le service Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Créer la racine du site
+      ansible.builtin.file:
+        path: "{{ document_root }}"
+        state: directory
+        mode: '0755'
+
+    - name: Générer la page Web
+      ansible.builtin.template:
+        src: ../templates/index.html.j2
+        dest: "{{ document_root }}/index.html"
+        mode: '0644'
+
+    - name: Déployer la configuration Nginx
+      ansible.builtin.template:
+        src: ../templates/nginx.conf.j2
+        dest: /etc/nginx/conf.d/fsaccloud.conf
+        mode: '0644'
+      notify: Recharger Nginx
+
+  handlers:
+    - name: Valider Nginx
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      listen: Recharger Nginx
+
+    - name: Recharger le service Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+      listen: Recharger Nginx

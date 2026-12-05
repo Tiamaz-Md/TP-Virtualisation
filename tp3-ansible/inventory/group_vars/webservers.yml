@@ -1,0 +1,4 @@
+---
+# inventory/group_vars/webservers.yml — variables des serveurs web.
+web_port: 8080
+document_root: /var/www/fsaccloud

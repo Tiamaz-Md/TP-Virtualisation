@@ -1,0 +1,27 @@
+---
+# tests/http.yml — test du service web, exécuté depuis le contrôleur.
+# Lancement : ansible-playbook tests/http.yml   (après playbooks/web.yml ou site.yml)
+# Vérification attendue : curl -H "Host: fsaccloud.local" http://192.168.122.101:8080
+- name: Tester le service web
+  hosts: localhost
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Demander la page du projet à chaque serveur web
+      ansible.builtin.uri:
+        url: "http://{{ hostvars[item].ansible_host }}:{{ hostvars[item].web_port }}/"
+        headers:
+          Host: "{{ hostvars[item].server_name }}"
+        status_code: 200
+        return_content: true       # le corps de la réponse arrive dans item.content
+      loop: "{{ groups['webservers'] }}"
+      register: http_pages
+
+    - name: Contrôler le contenu des pages
+      ansible.builtin.assert:
+        that:
+          - "'Bienvenue sur ' ~ project_name in item.content"
+          - "'Serveur : ' ~ item.item in item.content"
+        success_msg: "{{ item.item }} : HTTP {{ item.status }} sur le port {{ hostvars[item.item].web_port }}, page du projet servie"
+      loop: "{{ http_pages.results }}"

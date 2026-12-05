@@ -1,0 +1,14 @@
+---
+galaxy_info:
+  role_name: common
+  author: Mouad Tiamaz
+  description: Outils, répertoire et utilisateurs communs aux serveurs du projet FSACCloud (TP3 Ansible)
+  company: Master BD2C — FSAC
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+    - name: EL
+      versions: ["9"]
+dependencies: []

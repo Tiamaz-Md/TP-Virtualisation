@@ -1,0 +1,14 @@
+---
+# handlers/main.yml — handlers du rôle nginx.
+# Un handler ne s'exécute que si la tâche qui le notifie a renvoyé « changed ».
+# Les deux handlers écoutent le même nom : la validation précède toujours le rechargement.
+- name: Valider Nginx
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  listen: Recharger Nginx
+
+- name: Recharger le service Nginx
+  ansible.builtin.service:
+    name: nginx
+    state: reloaded
+  listen: Recharger Nginx

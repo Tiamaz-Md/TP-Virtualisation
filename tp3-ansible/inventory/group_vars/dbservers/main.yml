@@ -1,0 +1,8 @@
+---
+# inventory/group_vars/dbservers/main.yml — base de données : variables non secrètes.
+# Le secret (vault_db_password) est dans vault.yml, à côté, chiffré par Ansible Vault.
+# Remarque : les variables d'un groupe sont regroupées dans un seul dossier, car
+# ansible-core 2.22 (version du TP) charge le dossier group_vars/<groupe>/ OU le fichier
+# group_vars/<groupe>.yml, jamais les deux.
+postgresql_db: fsaccloud
+postgresql_app_user: fsacapp

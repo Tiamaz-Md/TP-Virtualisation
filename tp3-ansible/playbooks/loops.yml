@@ -1,0 +1,35 @@
+---
+# playbooks/loops.yml — Exercice 6 : boucles.
+# loop répète la tâche pour chaque élément d'une liste ; item est l'élément courant.
+# Ici : une liste de paquets, une liste de groupes, une liste d'utilisateurs.
+- name: Paquets, groupes et utilisateurs en boucle
+  hosts: all
+  become: true
+
+  vars:
+    lab_packages: [tree, jq]
+    lab_groups: [fsaccloud]
+    lab_users:
+      - { name: dev01, shell: /bin/bash, groups: [fsaccloud] }
+      - { name: dev02, shell: /bin/bash, groups: [fsaccloud] }
+      - { name: admin01, shell: /bin/bash }
+
+  tasks:
+    - name: Installer les paquets communs (module package)
+      ansible.builtin.package:
+        name: "{{ lab_packages }}"
+        state: present
+
+    - name: Créer les groupes
+      ansible.builtin.group:
+        name: "{{ item }}"
+        state: present
+      loop: "{{ lab_groups }}"
+
+    - name: Créer les utilisateurs
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        shell: "{{ item.shell | default('/bin/bash') }}"
+        groups: "{{ item.groups | default(omit) }}"
+        state: present
+      loop: "{{ lab_users }}"

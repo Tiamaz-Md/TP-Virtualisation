@@ -1,0 +1,5 @@
+---
+# inventory/host_vars/web01.yml — variable propre à web01.
+# Une variable d'hôte est plus forte qu'une variable de groupe : server_name n'est
+# défini que pour cette machine, les autres invités n'en héritent pas.
+server_name: fsaccloud.local

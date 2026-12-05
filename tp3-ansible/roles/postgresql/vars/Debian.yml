@@ -1,0 +1,4 @@
+---
+# vars/Debian.yml — Debian / Ubuntu : noms de paquets (apt).
+# Le paquet crée et démarre lui-même le cluster.
+postgresql_packages: [postgresql, python3-psycopg2]

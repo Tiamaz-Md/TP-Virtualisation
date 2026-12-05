@@ -1,0 +1,68 @@
+---
+# tests/postgresql.yml — test de la base de données, exécuté sur db01 (PostgreSQL n'écoute
+# que sur localhost : le test ne peut pas venir du contrôleur).
+# Le compte applicatif est utilisé avec son mot de passe Vault ; le test vérifie aussi que
+# ses droits s'arrêtent à la base du projet.
+# Lancement : ansible-playbook tests/postgresql.yml --ask-vault-pass   (après site.yml)
+- name: Tester PostgreSQL avec le compte applicatif
+  hosts: dbservers
+  become: false
+
+  # Connexion commune aux requêtes du test : le compte applicatif, par le socket TCP
+  # local, avec son mot de passe. Tous les modules PostgreSQL du play la reprennent.
+  module_defaults:
+    community.postgresql.postgresql_table: &app_login
+      login_host: 127.0.0.1
+      login_user: "{{ postgresql_app_user }}"
+      login_password: "{{ vault_db_password }}"
+      login_db: "{{ postgresql_db }}"
+    community.postgresql.postgresql_query: *app_login
+
+  tasks:
+    - name: Créer une table de test avec le compte applicatif (droits USAGE et CREATE)
+      community.postgresql.postgresql_table:
+        name: tp3_test
+        columns:
+          - id serial primary key
+          - contenu text
+
+    - name: Écrire puis relire une ligne
+      community.postgresql.postgresql_query:
+        query: "INSERT INTO tp3_test (contenu) VALUES ('test TP3') RETURNING id"
+      register: inserted
+
+    - name: Afficher le résultat
+      ansible.builtin.debug:
+        msg: "{{ postgresql_app_user }} : ligne insérée et relue dans {{ postgresql_db }} (id {{ inserted.query_result[0].id }})"
+
+    - name: Supprimer la table de test
+      community.postgresql.postgresql_table:
+        name: tp3_test
+        state: absent
+
+    - name: Tenter de créer un rôle avec le compte applicatif (droit refusé)
+      community.postgresql.postgresql_query:
+        query: "CREATE ROLE tp3_interdit"
+      register: refused_role
+      failed_when: false
+
+    - name: Tenter de se connecter à la base de maintenance postgres (doit être refusé)
+      community.postgresql.postgresql_query:
+        login_db: postgres
+        query: "SELECT 1"
+      register: refused_db
+      failed_when: false
+
+    - name: Vérifier que le compte applicatif ne peut pas créer de rôle
+      ansible.builtin.assert:
+        that:
+          - "'permission denied' in refused_role.msg"
+        success_msg: "{{ postgresql_app_user }} : création de rôle refusée (droits limités aux objets de {{ postgresql_db }})"
+
+    - name: Vérifier que la connexion hors de la base du projet est refusée
+      ansible.builtin.assert:
+        that:
+          - refused_db.msg is defined
+          - "'FATAL' in refused_db.msg"
+          - refused_db.query_result is not defined
+        success_msg: "{{ postgresql_app_user }} : connexion refusée à la base postgres (règle pg_hba limitée à {{ postgresql_db }})"
